@@ -136,6 +136,7 @@ ${rows.length ? `<table class="orders"><thead><tr><th scope="col">Order</th><th 
     const refunds = d.orders.prepare('SELECT * FROM refunds WHERE order_id = ? ORDER BY requested_at').all(id) as Array<Record<string, any>>;
     const attempts = d.orders.prepare('SELECT * FROM provider_orders WHERE order_id = ? ORDER BY attempt').all(id) as Array<Record<string, any>>;
     const shipments = d.orders.prepare('SELECT * FROM shipments WHERE order_id = ? ORDER BY shipped_at').all(id) as Array<Record<string, any>>;
+    const mails = d.orders.prepare('SELECT kind, ref, sent_at, last_error, bounced_at, bounce_type, complained_at, event_note FROM emails WHERE order_id = ? ORDER BY rowid').all(id) as Array<Record<string, any>>;
     const events = d.orders.prepare('SELECT * FROM order_events WHERE order_id = ? ORDER BY id').all(id) as Array<Record<string, any>>;
     const newest = attempts.at(-1);
 
@@ -204,6 +205,7 @@ ${rows.length ? `<table class="orders"><thead><tr><th scope="col">Order</th><th 
 <h2>Actions</h2>${orderActions.length ? orderActions.join('\n') : '<p>None available.</p>'}
 <h2>Refunds</h2>${refunds.length ? `<ul>${refunds.map((x) => `<li>${esc(x.purpose)} ${money(x.amount_cents)}: ${esc(x.state)}${x.last_error ? ` (${esc(x.last_error)})` : ''}, by ${esc(x.requested_by)}</li>`).join('')}</ul>` : '<p>None.</p>'}
 <h2>At Printful</h2>${attempts.length ? `<ul>${attempts.map((a) => `<li>Attempt ${a.attempt}${a.kind === 'reship' ? ' (reshipment)' : ''}: ${esc(a.state)}${a.status ? ` (${esc(a.status)})` : ''}${a.override_at ? `; confirmed anyway by ${esc(a.override_by)}` : ''}${a.last_error ? `; ${esc(a.last_error)}` : ''}${pfLink(a)}</li>`).join('')}</ul>` : '<p>Nothing sent.</p>'}
+<h2>E-mails</h2>${mails.length ? `<ul>${mails.map((m) => `<li>${esc(m.kind)}${m.ref ? ` (${esc(m.ref)})` : ''}: ${m.sent_at ? `sent ${esc(utc(String(m.sent_at)))} UTC` : `not sent${m.last_error ? ` (${esc(m.last_error)})` : ''}`}${m.bounced_at ? `; <strong>bounced</strong> (${esc(m.bounce_type ?? '')}) ${esc(utc(String(m.bounced_at)))} UTC` : ''}${m.complained_at ? `; <strong>marked as spam</strong> ${esc(utc(String(m.complained_at)))} UTC` : ''}${m.event_note ? `; ${esc(m.event_note)}` : ''}</li>`).join('')}</ul>` : '<p>None.</p>'}
 <h2>Shipments</h2>${shipments.length ? `<ul>${shipments.map((s) => `<li>${esc(s.carrier ?? '')} ${esc(s.tracking_number ?? '')}: ${esc(s.shipment_status ?? '')}, ${esc(s.delivery_status ?? '')}</li>`).join('')}</ul>` : '<p>None.</p>'}
 <h2>History</h2><ol class="events">${events.map((e) => `<li>${esc(String(e.at).slice(0, 19).replace('T', ' '))} ${esc(e.part)}${e.attempt ? ` #${e.attempt}` : ''}: ${esc(e.from_value ?? '')} → ${esc(e.to_value ?? '')} (${esc(e.cause)}${e.note ? `, ${esc(e.note)}` : ''})</li>`).join('')}</ol>`,
     );

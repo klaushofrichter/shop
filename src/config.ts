@@ -76,6 +76,9 @@ export interface Config {
     delayNoticeMs: number;
     alertNewOrders: boolean;
     ses?: { region: string; accessKeyId: string; secretAccessKey: string; endpoint?: string };
+    /** ADR-0044: the SES configuration set every send names, and the SQS queue its events arrive in. */
+    configurationSet?: string;
+    eventsQueueUrl?: string;
   };
   /** Submission (06 §3–4). The packing-slip contact is Klaus's and lives in the cluster's ConfigMap, not here. */
   fulfilment: {
@@ -283,6 +286,13 @@ export function loadConfig(env: Env = process.env): Config {
   if (alertTo && !isEmail(alertTo)) problems.push('ALERT_EMAIL must be an e-mail address');
   const feedbackTo = get('SES_FEEDBACK_ADDRESS');
   if (feedbackTo && !isEmail(feedbackTo)) problems.push('SES_FEEDBACK_ADDRESS must be an e-mail address');
+  const configurationSet = get('SES_CONFIGURATION_SET');
+  if (configurationSet && !/^[A-Za-z0-9_-]{1,64}$/.test(configurationSet)) problems.push('SES_CONFIGURATION_SET must be a configuration set name');
+  const eventsQueueUrl = get('SES_EVENTS_QUEUE_URL');
+  if (eventsQueueUrl) {
+    const ok = mode === 'mock' ? /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/\d+\/[A-Za-z0-9_-]+$/.test(eventsQueueUrl) : /^https:\/\/sqs\.[a-z0-9-]+\.amazonaws\.com\/\d+\/[A-Za-z0-9_-]+$/.test(eventsQueueUrl);
+    if (!ok) problems.push(`SES_EVENTS_QUEUE_URL must be ${mode === 'mock' ? 'the mock queue' : 'an SQS queue URL'}`);
+  }
   const allowlist = (get('EMAIL_ALLOWLIST') ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
   if (allowlist.some((x) => !isEmail(x))) problems.push('EMAIL_ALLOWLIST must be e-mail addresses separated by commas');
   const email = {
@@ -293,6 +303,8 @@ export function loadConfig(env: Env = process.env): Config {
     allowlist,
     delayNoticeMs: num('DELAY_NOTICE_HOURS', 48, 720) * 60 * 60_000,
     alertNewOrders: onOff('ALERT_NEW_ORDERS', true),
+    configurationSet,
+    eventsQueueUrl,
     ses: sesKey && sesSecret ? { region: get('SES_REGION') ?? 'us-east-1', accessKeyId: sesKey, secretAccessKey: sesSecret, endpoint: mode === 'mock' ? sesEndpoint : undefined } : undefined,
   };
 
@@ -404,5 +416,6 @@ export function describeConfig(c: Config): string {
     `statusTokenSecret=${has(c.statusTokenSecret)}`,
     `email=${c.email.enabled ? 'on' : 'off'}`,
     `ses=${has(c.email.ses?.accessKeyId)}`,
+    `sesEvents=${has(c.email.eventsQueueUrl)}`,
   ].join(' ');
 }

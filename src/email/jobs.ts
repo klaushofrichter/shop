@@ -139,13 +139,24 @@ export async function sendCustomerEmail(d: EmailDeps, p: Payload): Promise<'sent
     note('nothing to send (no order, shipment or address)');
     return 'skipped';
   }
+  // ADR-0044: after a permanent bounce or a complaint for this order, nothing more goes to it.
+  const blocked = d.orders
+    .prepare("SELECT 1 FROM emails WHERE order_id = ? AND (bounce_type = 'Permanent' OR complained_at IS NOT NULL) LIMIT 1")
+    .get(p.orderId);
+  if (blocked) {
+    note('not sent: an earlier e-mail to this order bounced or was marked as spam');
+    return 'suppressed';
+  }
   if (d.mode !== 'live' && !d.email.allowlist.includes(withoutTag(mail.to))) {
     note(`${d.mode} mode: recipient not on EMAIL_ALLOWLIST`);
     return 'suppressed';
   }
   d.orders.prepare('UPDATE emails SET attempts = attempts + 1 WHERE order_id = ? AND kind = ? AND ref = ?').run(p.orderId, kind, ref);
   try {
-    await d.ses.send({ from: `${d.shopName} <${d.email.from}>`, to: mail.to, subject: mail.subject, text: mail.text, html: mail.html, feedbackTo: d.email.feedbackTo });
+    await d.ses.send({
+      from: `${d.shopName} <${d.email.from}>`, to: mail.to, subject: mail.subject, text: mail.text, html: mail.html, feedbackTo: d.email.feedbackTo,
+      configurationSet: d.email.configurationSet, tags: { order: p.orderId, kind, ...(ref ? { ref } : {}) },
+    });
   } catch (e) {
     const msg = (e as Error).message.slice(0, 300);
     note(msg);
@@ -213,7 +224,10 @@ export async function sendAlert(d: EmailDeps, a: AlertPayload): Promise<'sent' |
   const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(label)}</title></head><body><h1 style="font-size:1.1rem">${esc(label)}</h1>${lines.length ? `<ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}<p><a href="${esc(link)}">${esc(link)}</a></p></body></html>`;
   try {
-    await d.ses.send({ from: `${d.shopName} <${d.email.from}>`, to: d.email.alertTo, subject: label.slice(0, 150), text, html, feedbackTo: d.email.feedbackTo });
+    await d.ses.send({
+      from: `${d.shopName} <${d.email.from}>`, to: d.email.alertTo, subject: label.slice(0, 150), text, html, feedbackTo: d.email.feedbackTo,
+      configurationSet: d.email.configurationSet, tags: { kind: 'alert' },
+    });
   } catch (e) {
     setSetting(d.orders, ALERT_FAILED_KEY, iso(d.clock), iso(d.clock));
     throw e;

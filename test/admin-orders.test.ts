@@ -31,7 +31,7 @@ const post = (p: string, form: Record<string, string> = { sure: 'on' }) =>
 async function settle() {
   for (let i = 0; i < 30; i++) {
     if ((await h.shop.runner.tick()) > 1) continue;
-    const next = db().prepare("SELECT MIN(run_after) t FROM jobs WHERE state = 'queued' AND kind NOT IN ('holds.deadlines', 'catalog.check', 'printful.verify')").get() as { t: string | null };
+    const next = db().prepare("SELECT MIN(run_after) t FROM jobs WHERE state = 'queued' AND kind NOT IN ('holds.deadlines', 'catalog.check', 'printful.verify', 'ses.events')").get() as { t: string | null };
     if (!next.t || Date.parse(next.t) - h.clock.now() > 10 * 60_000) return;
     h.clock.advance(Math.max(0, Date.parse(next.t) - h.clock.now()) + 1);
   }

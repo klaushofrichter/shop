@@ -52,7 +52,7 @@ export async function startHarness(env: Record<string, string> = {}): Promise<Ha
       APPROVAL_OVER_CENTS: '20000', REPEAT_OVER_CENTS: '50000', REPEAT_ORDERS: '3', BREAKER_ORDERS_24H: '10',
       BREAKER_COST_CENTS_24H: '100000', MAX_ITEMS_PER_ORDER: '10', MAX_ORDER_CENTS: '100000', SKU_MAX_QUANTITY: '{"default":9}',
       PRINTFUL_WEBHOOK_SECRET: PF_SECRET, PRINTFUL_WEBHOOK_PUBLIC_KEY: PF_PUBLIC_KEY,
-      SES_ENDPOINT: se.url.replace('127.0.0.1', 'localhost'), SHOP_SES_AWS_ACCESS_KEY_ID: 'mock_ses_h', SHOP_SES_AWS_SECRET_ACCESS_KEY: 'mock-ses-secret',
+      SES_ENDPOINT: se.url.replace('127.0.0.1', 'localhost'), SES_CONFIGURATION_SET: 'shop', SES_EVENTS_QUEUE_URL: `${se.url.replace('127.0.0.1', 'localhost')}/000000000000/shop-ses-events`, SHOP_SES_AWS_ACCESS_KEY_ID: 'mock_ses_h', SHOP_SES_AWS_SECRET_ACCESS_KEY: 'mock-ses-secret',
       EMAIL_ENABLED: 'on', EMAIL_ALLOWLIST: 'jane@example.com', ALERT_EMAIL: 'alerts@example.com', SES_FEEDBACK_ADDRESS: 'bounces@example.com',
       PACKING_SLIP_EMAIL: 'orders@example.com', PACKING_SLIP_PHONE: '+1 555 010 0000',
       ...env,
