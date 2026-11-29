@@ -1,8 +1,8 @@
 # ADR-0044: SES bounce and complaint events recorded by the shop
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-29
-- Decided by: (Klaus, with date, once accepted)
+- Decided by: Klaus, 2026-11-29: "Ok on 0044"
 
 ## Context
 
@@ -37,7 +37,7 @@ outbound; its inbound paths go through the preview gate except the webhook paths
 
 ## Decision
 
-Proposed: **option 3**, with e-mail forwarding kept as a second path.
+**Option 3**, with e-mail forwarding kept as a second path.
 
 - A configuration set (e.g. `shop-events`) with an SNS event destination for BOUNCE and
   COMPLAINT; the shop passes it on every send, with message tags `order` and `kind`, so an
@@ -49,7 +49,11 @@ Proposed: **option 3**, with e-mail forwarding kept as a second path.
   complaint stops further e-mails to that order; the account-level suppression list already
   stops them at SES.
 - Test mode: the mailbox simulator's bounce and complaint addresses must produce a
-  recorded event; the e2e run checks the admin order page for it.
+  recorded event (checked in the database or on the admin order page).
+- As built: `ConfigurationSetName` and `EmailTags` (`order`, `kind`, `ref`) on every send;
+  `SES_CONFIGURATION_SET` and `SES_EVENTS_QUEUE_URL` in the ConfigMap; the job `ses.events`
+  every minute (`src/email/events.ts`, `src/email/sqs.ts`); migration 6; the IAM policy must
+  also allow `ses:SendEmail` on the configuration set's ARN.
 
 ## Consequences
 

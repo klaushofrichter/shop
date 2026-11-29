@@ -247,4 +247,11 @@ CREATE INDEX orders_payment_intent ON orders(stripe_payment_intent);
 ALTER TABLE provider_orders ADD COLUMN failing_since TEXT;
 ALTER TABLE orders ADD COLUMN checkout_expires_at INTEGER;
 `,
+  // 6: SES events per e-mail (ADR-0044): a bounce or a complaint, recorded from the queue.
+  `
+ALTER TABLE emails ADD COLUMN bounced_at TEXT;
+ALTER TABLE emails ADD COLUMN bounce_type TEXT;
+ALTER TABLE emails ADD COLUMN complained_at TEXT;
+ALTER TABLE emails ADD COLUMN event_note TEXT;
+`,
 ];

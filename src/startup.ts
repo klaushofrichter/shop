@@ -32,7 +32,9 @@ import { onStripeEvent, registerRefundJobs, scheduleDeadlines } from './orders/r
 import { registerReconcileJob, scheduleReconcile } from './orders/reconcile';
 import { registerPurgeJob, schedulePurge } from './orders/purge';
 import { alertingLog, registerEmailJobs } from './email/jobs';
+import { registerSesEventJob, scheduleSesEvents } from './email/events';
 import { SesClient } from './email/ses';
+import { SqsClient } from './email/sqs';
 import { registerPrintfulEventJob } from './orders/fulfilment-events';
 
 export interface Shop {
@@ -134,6 +136,13 @@ export function startShop(env: NodeJS.ProcessEnv = process.env, clock: Clock = s
     orders: dbs.orders, clock, mode: config.mode, publicUrl: config.publicUrl, shopName: config.fulfilment.shopName,
     statusSecret, email: config.email, ses, log,
   });
+  // ADR-0044: SES events from the queue, only where both the keys and the queue are configured.
+  if (config.email.ses && config.email.eventsQueueUrl) {
+    const { region, accessKeyId, secretAccessKey } = config.email.ses;
+    const sqs = new SqsClient({ queueUrl: config.email.eventsQueueUrl, region, accessKeyId, secretAccessKey, clock });
+    registerSesEventJob(runner, { orders: dbs.orders, clock, sqs, log });
+    scheduleSesEvents(dbs.orders, clock);
+  }
   // Set once ready() has checked Printful's identity.
   let providerStatus: ProviderStatus | undefined;
   const app = createApp({

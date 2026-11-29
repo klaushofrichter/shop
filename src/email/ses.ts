@@ -25,7 +25,13 @@ export interface Message {
   text: string;
   html: string;
   feedbackTo?: string;
+  /** ADR-0044: the configuration set that publishes this message's events, and the tags that name it. */
+  configurationSet?: string;
+  tags?: Record<string, string>;
 }
+
+/** SES tag values allow letters, digits, `_`, `-`, `.` and `@`; anything else becomes `_`. */
+const tagValue = (v: string) => (v.replace(/[^A-Za-z0-9_.@-]/g, '_') || '_').slice(0, 256);
 
 export class SesError extends Error {
   constructor(readonly permanent: boolean, message: string, readonly status?: number) {
@@ -84,6 +90,8 @@ export class SesClient {
         },
       },
       ...(m.feedbackTo ? { FeedbackForwardingEmailAddress: m.feedbackTo } : {}),
+      ...(m.configurationSet ? { ConfigurationSetName: m.configurationSet } : {}),
+      ...(m.tags && Object.keys(m.tags).length ? { EmailTags: Object.entries(m.tags).map(([Name, Value]) => ({ Name, Value: tagValue(Value) })) } : {}),
     });
     const url = new URL(this.base + path);
     const amzDate = iso(this.opts.clock).replace(/[-:]/g, '').replace(/\.\d{3}/, '');
