@@ -23,7 +23,10 @@ import { expect, test, type Frame, type Locator, type Page } from '@playwright/t
  * (test mode only); SES's simulator accepts the +tag.
  */
 const RUN = Number(process.env.TEST_RUN_INDEX ?? Math.floor(Date.now() / 60_000));
-const SIM = (box: string, tag = 'x') => `${box}+r${RUN.toString(36)}-${tag}@simulator.amazonses.com`;
+/** TEST_SIM_PLAIN=1: the simulator's plain addresses, without the +tag (to tell whether a tag
+ *  changes what the simulator does, e.g. whether bounce+tag@ still bounces). */
+const SIM = (box: string, tag = 'x') =>
+  process.env.TEST_SIM_PLAIN ? `${box}@simulator.amazonses.com` : `${box}+r${RUN.toString(36)}-${tag}@simulator.amazonses.com`;
 const CARDS = [
   '4242 4242 4242 4242', '4000 0566 5566 5556', '5555 5555 5555 4444', '2223 0031 2200 3222', '5200 8282 8282 8210',
   '5105 1051 0510 5100', '6011 1111 1111 1117', '6011 0009 9013 9424', '3056 9300 0902 0004', '3566 0020 2036 0505',

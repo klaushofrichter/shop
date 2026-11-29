@@ -22,3 +22,4 @@ Option 3. Klaus reads the notice and fixes the address; no code in the shop.
 
 - Nothing to build, host or secure. Bounces are seen by Klaus, not recorded on the order.
 - If bounces become frequent, option 2 is added then (a new ADR).
+- 2026-11-29: a bounce notice from the test-mode run never arrived; ADR-0044 (Accepted) adds recorded SES events; forwarding stays as a second path.

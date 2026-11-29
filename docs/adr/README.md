@@ -62,3 +62,4 @@ Copy [template.md](template.md). Keep a record short: context, the decision, the
 | [0041](0041-launch-prices.md) | Launch prices | Accepted (2026-11-25) |
 | [0042](0042-circuit-breaker-cost-and-reset.md) | The circuit breaker's cost limit, self-reset, manual reset | Accepted (2026-11-25) |
 | [0043](0043-claude-as-operator.md) | Claude as the shop's operator | Accepted (2026-11-25) |
+| [0044](0044-ses-bounce-and-complaint-events.md) | SES bounce and complaint events recorded by the shop (SNS → SQS) | Accepted (2026-11-29) |

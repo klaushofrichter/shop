@@ -5,5 +5,5 @@ then empties it on `main`.
 
 ## [Unreleased]
 
-- E-mails that SES refused for a configuration reason are retried, and can be sent again after a fix.
+- E-mails that bounce or are marked as spam are recorded on the order, shown on its admin page and reported to Klaus; no further e-mail goes to that order.
 
