@@ -181,6 +181,16 @@ describe('alerts (09 §2)', () => {
     expect(alerts().filter((m) => m.subject.includes('refunds automatically within 24 h'))).toHaveLength(1);
   });
 
+  it('a repeat of an alert already sent is logged at info, not alert', async () => {
+    const lines: Array<Record<string, unknown>> = [];
+    const log = alertingLog((l) => lines.push(l), db(), h.clock, { alertNewOrders: false });
+    for (let i = 0; i < 3; i++) log({ level: 'alert', msg: 'hold refunds automatically within 24 h', order: 'o1', alertKey: 'hold-9-reminder' });
+    expect(lines.map((l) => l.level)).toEqual(['alert', 'info', 'info']);
+    expect(lines[1]).toMatchObject({ msg: 'hold refunds automatically within 24 h', alerted: 'earlier' });
+    log({ level: 'warn', msg: 'something else' });
+    expect(lines.at(-1)).toMatchObject({ level: 'warn' });
+  });
+
   it('the same alert once a day, but an alert with different details the same day still goes out', async () => {
     const log = alertingLog(() => undefined, db(), h.clock, { alertNewOrders: false });
     const queued = () => (db().prepare("SELECT COUNT(*) n FROM jobs WHERE kind = 'alert.send'").get() as { n: number }).n;

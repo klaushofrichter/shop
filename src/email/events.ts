@@ -40,6 +40,21 @@ export function recordSesEvent(d: Omit<SesEventDeps, 'sqs'>, messageId: string, 
   let ev: SesEvent;
   try {
     envelope = JSON.parse(body) as typeof envelope;
+  } catch {
+    d.log({ level: 'warn', msg: 'ses event unreadable', id: messageId });
+    return 'unreadable';
+  }
+  // Not events: SNS's subscription confirmation, and SES's one-time setup message
+  // ("Successfully validated SNS topic for Amazon SES event publishing."), plain text in Message.
+  if (envelope.Type === 'SubscriptionConfirmation' || envelope.Type === 'UnsubscribeConfirmation') {
+    d.log({ level: 'info', msg: 'ses queue: subscription notice', type: envelope.Type });
+    return 'notice';
+  }
+  if (envelope.Type === 'Notification' && typeof envelope.Message === 'string' && !envelope.Message.trimStart().startsWith('{')) {
+    d.log({ level: 'info', msg: 'ses queue: setup notice', note: envelope.Message.slice(0, 120) });
+    return 'notice';
+  }
+  try {
     ev = (envelope.Type === 'Notification' && typeof envelope.Message === 'string' ? JSON.parse(envelope.Message) : envelope) as SesEvent;
   } catch {
     d.log({ level: 'warn', msg: 'ses event unreadable', id: messageId });

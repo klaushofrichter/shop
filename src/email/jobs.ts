@@ -192,22 +192,28 @@ export function alertingLog(
   opts: { alertNewOrders: boolean },
 ): (line: Record<string, unknown>) => void {
   return (line) => {
-    base(line);
     const isNewOrder = line.msg === 'payment applied' && opts.alertNewOrders;
-    if (line.level !== 'alert' && !isNewOrder) return;
+    if (line.level !== 'alert' && !isNewOrder) {
+      base(line);
+      return;
+    }
     const fields = Object.fromEntries(Object.entries(line).filter(([k]) => ALERT_FIELDS.includes(k)));
     const msg = isNewOrder ? 'new paid order' : String(line.msg);
     const day = new Date(clock.now()).toISOString().slice(0, 10);
     // The same alert (message, order and details) once a day; different details are a different alert.
     const key = String(line.alertKey ?? createHash('sha256').update(`${msg}|${JSON.stringify(fields)}|${day}`).digest('hex').slice(0, 32));
+    let repeat = false;
     try {
       // Once per key: `enqueue` alone only refuses a duplicate while the first is still open,
       // and a sent alert is done within seconds. An alert that could not be sent may go again.
-      if (orders.prepare("SELECT 1 FROM jobs WHERE kind = 'alert.send' AND key = ? AND state != 'failed'").get(key)) return;
-      enqueue(orders, clock, 'alert.send', key, { msg, fields } satisfies AlertPayload);
+      repeat = !!orders.prepare("SELECT 1 FROM jobs WHERE kind = 'alert.send' AND key = ? AND state != 'failed'").get(key);
+      if (!repeat) enqueue(orders, clock, 'alert.send', key, { msg, fields } satisfies AlertPayload);
     } catch {
       // An alert must never break the work that raised it.
     }
+    // A repeat of an alert already sent is logged at info: an alert-level line in the log means
+    // something new happened, not a sweep noticing the same thing again every minute.
+    base(repeat && line.level === 'alert' ? { ...line, level: 'info', alerted: 'earlier' } : line);
   };
 }
 
