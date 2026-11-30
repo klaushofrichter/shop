@@ -65,5 +65,9 @@ describe('SES events (ADR-0044)', () => {
     expect(recordSesEvent(deps, 'q1', body)).toBe('delay');
     expect(recordSesEvent(deps, 'q2', body)).toBe('duplicate');
     expect(recordSesEvent(deps, 'q3', 'not json')).toBe('unreadable');
+    // SES's one-time setup message and SNS's subscription notice are not events.
+    const setup = JSON.stringify({ Type: 'Notification', MessageId: 'sns-setup', Message: 'Successfully validated SNS topic for Amazon SES event publishing.' });
+    expect(recordSesEvent(deps, 'q4', setup)).toBe('notice');
+    expect(recordSesEvent(deps, 'q5', JSON.stringify({ Type: 'SubscriptionConfirmation', MessageId: 'sns-sub' }))).toBe('notice');
   });
 });
