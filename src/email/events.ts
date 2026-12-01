@@ -5,14 +5,13 @@
  * tags `order`, `kind` and `ref` name it), alerts Klaus, and deletes what it has recorded.
  * E-mail forwarding (ADR-0038) stays as a second path.
  */
-import type { Clock } from '../clock';
-import { iso } from '../clock';
+import { HOUR, iso, type Clock } from '../clock';
 import { getSetting, setSetting, transaction, type Db } from '../db';
 import { enqueue, type JobRunner } from '../jobs';
+import { withoutAddresses } from '../redact';
 import type { SqsClient } from './sqs';
 
 export const SES_EVENTS_READ_KEY = 'ses_events_read_at';
-const HOUR = 60 * 60_000;
 
 export interface SesEventDeps {
   orders: Db;
@@ -32,34 +31,37 @@ interface SesEvent {
 }
 
 /** A diagnostic without addresses, short enough for the admin page. */
-const scrub = (s: string | undefined) => (s ?? '').replace(/[^\s<>()'"]+@[^\s<>()'"]+/g, '[address]').slice(0, 200) || null;
+const scrub = (s: string) => withoutAddresses(s, 200) || null;
+
+const parse = (s: string): unknown => {
+  try {
+    return JSON.parse(s);
+  } catch {
+    return undefined;
+  }
+};
 
 /** Record one queue message; returns what happened (for tests and the log). */
 export function recordSesEvent(d: Omit<SesEventDeps, 'sqs'>, messageId: string, body: string): string {
-  let envelope: { Type?: string; MessageId?: string; Message?: string };
-  let ev: SesEvent;
-  try {
-    envelope = JSON.parse(body) as typeof envelope;
-  } catch {
+  const unreadable = () => {
     d.log({ level: 'warn', msg: 'ses event unreadable', id: messageId });
     return 'unreadable';
-  }
+  };
+  const envelope = parse(body) as { Type?: string; MessageId?: string; Message?: string } | undefined;
+  if (!envelope) return unreadable();
   // Not events: SNS's subscription confirmation, and SES's one-time setup message
   // ("Successfully validated SNS topic for Amazon SES event publishing."), plain text in Message.
   if (envelope.Type === 'SubscriptionConfirmation' || envelope.Type === 'UnsubscribeConfirmation') {
     d.log({ level: 'info', msg: 'ses queue: subscription notice', type: envelope.Type });
     return 'notice';
   }
-  if (envelope.Type === 'Notification' && typeof envelope.Message === 'string' && !envelope.Message.trimStart().startsWith('{')) {
-    d.log({ level: 'info', msg: 'ses queue: setup notice', note: envelope.Message.slice(0, 120) });
+  const wrapped = envelope.Type === 'Notification' && typeof envelope.Message === 'string';
+  if (wrapped && !envelope.Message!.trimStart().startsWith('{')) {
+    d.log({ level: 'info', msg: 'ses queue: setup notice', note: envelope.Message!.slice(0, 120) });
     return 'notice';
   }
-  try {
-    ev = (envelope.Type === 'Notification' && typeof envelope.Message === 'string' ? JSON.parse(envelope.Message) : envelope) as SesEvent;
-  } catch {
-    d.log({ level: 'warn', msg: 'ses event unreadable', id: messageId });
-    return 'unreadable';
-  }
+  const ev = (wrapped ? parse(envelope.Message!) : envelope) as SesEvent | undefined;
+  if (!ev) return unreadable();
   const type = ev.eventType ?? ev.notificationType ?? 'unknown';
   const eventId = envelope.MessageId ?? messageId;
   // One transaction: if recording throws, the dedup row goes too, and the redelivered message is recorded then.
@@ -77,30 +79,33 @@ function recordOnce(d: Omit<SesEventDeps, 'sqs'>, ev: SesEvent, type: string, ev
   if (!Number(inserted.changes)) return 'duplicate';
 
   const now = iso(d.clock);
-  const onEmail = (sql: string, ...args: Array<string | null>) =>
-    order && kind && kind !== 'alert'
-      ? Number(d.orders.prepare(`UPDATE emails SET ${sql} WHERE order_id = ? AND kind = ? AND ref = ?`).run(...args, order, kind, ref).changes)
-      : 0;
+  // A customer's e-mail carries its order; Klaus's alerts don't. Events on alerts are a warning,
+  // not another alert to the address that just bounced or complained.
+  const customer = Boolean(order && kind);
+  const onEmail = (sql: string, ...args: Array<string | null>) => {
+    if (customer) d.orders.prepare(`UPDATE emails SET ${sql} WHERE order_id = ? AND kind = ? AND ref = ?`).run(...args, order!, kind!, ref);
+  };
+  const report = (customerMsg: string, alertMsg: string, extra: Record<string, unknown> = {}) =>
+    d.log(customer ? { level: 'alert', msg: customerMsg, order, kind, ...extra } : { level: 'warn', msg: alertMsg, ...extra });
   let outcome: string;
   switch (type) {
     case 'Bounce': {
       const bounceType = ev.bounce?.bounceType ?? 'Undetermined';
-      const note = scrub([ev.bounce?.bounceSubType, ev.bounce?.bouncedRecipients?.[0]?.diagnosticCode].filter(Boolean).join(': '));
-      onEmail('bounced_at = ?, bounce_type = ?, event_note = ?', now, bounceType, note);
-      if (kind === 'alert') d.log({ level: 'warn', msg: 'alert e-mail bounced', type: bounceType });
-      else d.log({ level: 'alert', msg: 'customer e-mail bounced', order, kind, type: bounceType });
+      onEmail('bounced_at = ?, bounce_type = ?, event_note = ?', now, bounceType,
+        scrub([ev.bounce?.bounceSubType, ev.bounce?.bouncedRecipients?.[0]?.diagnosticCode].filter(Boolean).join(': ')));
+      report('customer e-mail bounced', 'alert e-mail bounced', { type: bounceType });
       outcome = `bounce ${bounceType}`;
       break;
     }
     case 'Complaint':
       onEmail('complained_at = ?, event_note = ?', now, scrub(ev.complaint?.complaintFeedbackType ?? 'complaint'));
-      d.log({ level: 'alert', msg: 'customer e-mail marked as spam', order, kind });
+      report('customer e-mail marked as spam', 'alert e-mail marked as spam');
       outcome = 'complaint';
       break;
     case 'Reject':
     case 'Rendering Failure':
       onEmail('event_note = ?', scrub(`${type}: ${ev.reject?.reason ?? ev.failure?.errorMessage ?? ''}`));
-      d.log({ level: 'alert', msg: 'e-mail rejected by SES', order, kind, type });
+      report('e-mail rejected by SES', 'alert e-mail rejected by SES', { type });
       outcome = type.toLowerCase();
       break;
     case 'DeliveryDelay':

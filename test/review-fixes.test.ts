@@ -170,7 +170,7 @@ describe('a refused checkout says why in the log', () => {
       await v.go('POST', '/checkout', { _csrf: tok, quote, shipping: 'STANDARD' });
       const line = spy.mock.calls.map((c) => JSON.parse(String(c[0])) as Record<string, unknown>).find((l) => l.msg === 'checkout refused by Stripe')!;
       expect(line).toMatchObject({ status: 400, type: 'invalid_request_error', code: 'parameter_invalid', param: 'automatic_tax[enabled]' });
-      expect(line.message).toBe('stripe: Stripe Tax is not set up for [email]');
+      expect(line.message).toBe('stripe: Stripe Tax is not set up for [address]');
     } finally {
       spy.mockRestore();
     }

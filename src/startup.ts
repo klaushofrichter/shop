@@ -10,7 +10,7 @@ import type { Express } from 'express';
 import sharp from 'sharp';
 import { createApp } from './app';
 import { loadSkus, loadSources, type SkuCatalog, type SourceConfig } from './catalog-config';
-import { systemClock, type Clock } from './clock';
+import { DAY, systemClock, type Clock } from './clock';
 import { describeConfig, loadConfig, type Config } from './config';
 import { openDatabases, type Databases } from './db';
 import { registerCatalogJobs, scheduleSourceRefresh } from './catalog/jobs';
@@ -100,7 +100,7 @@ export function startShop(env: NodeJS.ProcessEnv = process.env, clock: Clock = s
         mayConfirm: config.mode !== 'test',
         // The go-live recording (14 §7.3): calls are traced until PRINTFUL_TRACE_UNTIL.
         fetch: config.printful.traceUntilMs
-          ? tracingFetch(fetch, config.dataDir, clock, Math.min(config.printful.traceUntilMs, clock.now() + 7 * 24 * 60 * 60_000))
+          ? tracingFetch(fetch, config.dataDir, clock, Math.min(config.printful.traceUntilMs, clock.now() + 7 * DAY))
           : undefined,
       }) : undefined;
   const stripe = config.stripe.secretKey ? new StripeClient({ apiBase: config.stripe.apiBase, secretKey: config.stripe.secretKey }) : undefined;
@@ -139,7 +139,8 @@ export function startShop(env: NodeJS.ProcessEnv = process.env, clock: Clock = s
   // ADR-0044: SES events from the queue, only where both the keys and the queue are configured.
   if (config.email.ses && config.email.eventsQueueUrl) {
     const { region, accessKeyId, secretAccessKey } = config.email.ses;
-    const sqs = new SqsClient({ queueUrl: config.email.eventsQueueUrl, region, accessKeyId, secretAccessKey, clock });
+    // A short timeout: the runner runs one job at a time, and a missed minute costs nothing.
+    const sqs = new SqsClient({ queueUrl: config.email.eventsQueueUrl, region, accessKeyId, secretAccessKey, clock, timeoutMs: 5_000 });
     registerSesEventJob(runner, { orders: dbs.orders, clock, sqs, log });
     scheduleSesEvents(dbs.orders, clock);
   }

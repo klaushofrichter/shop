@@ -5,6 +5,7 @@
  * makes; the restricted key allows nothing else (05 §8).
  */
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { withoutAddresses } from '../redact';
 
 export const STRIPE_VERSION = '2026-11-18.endive';
 
@@ -235,11 +236,12 @@ export class StripeClient {
     if (res.ok && json) return json as T;
     const err = (json?.error ?? {}) as { message?: string; type?: string; code?: string; param?: string };
     const message = `stripe: ${err.message ?? `HTTP ${res.status}`}`;
-    if (res.status === 429) throw new StripeError('rate_limited', message, 429, err.code, err.param, err.type);
-    if (res.status === 401 || res.status === 403) throw new StripeError('auth', message, res.status, err.code, err.param, err.type);
-    if (res.status >= 500) throw new StripeError(creating ? 'unknown' : 'unavailable', message, res.status, err.code, err.param, err.type);
-    if (err.type === 'idempotency_error') throw new StripeError('idempotency', message, res.status, err.code, err.param, err.type);
-    throw new StripeError('permanent', message, res.status, err.code, err.param, err.type);
+    const fail = (kind: ConstructorParameters<typeof StripeError>[0]) => new StripeError(kind, message, res.status, err.code, err.param, err.type);
+    if (res.status === 429) throw fail('rate_limited');
+    if (res.status === 401 || res.status === 403) throw fail('auth');
+    if (res.status >= 500) throw fail(creating ? 'unknown' : 'unavailable');
+    if (err.type === 'idempotency_error') throw fail('idempotency');
+    throw fail('permanent');
   }
 }
 
@@ -292,6 +294,5 @@ export function signStripeWebhook(raw: string, secret: string, nowMs: number): s
  * messages can quote a submitted value; the request body is never logged).
  */
 export function stripeErrorDetail(e: StripeError): Record<string, unknown> {
-  const message = e.message.replace(/[^\s'"<>()]+@[^\s'"<>()]+/g, '[email]').slice(0, 300);
-  return { status: e.status, type: e.type, code: e.code, param: e.param, message };
+  return { status: e.status, type: e.type, code: e.code, param: e.param, message: withoutAddresses(e.message, 300) };
 }
