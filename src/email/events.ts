@@ -7,7 +7,7 @@
  */
 import type { Clock } from '../clock';
 import { iso } from '../clock';
-import { getSetting, setSetting, type Db } from '../db';
+import { getSetting, setSetting, transaction, type Db } from '../db';
 import { enqueue, type JobRunner } from '../jobs';
 import type { SqsClient } from './sqs';
 
@@ -61,11 +61,16 @@ export function recordSesEvent(d: Omit<SesEventDeps, 'sqs'>, messageId: string, 
     return 'unreadable';
   }
   const type = ev.eventType ?? ev.notificationType ?? 'unknown';
+  const eventId = envelope.MessageId ?? messageId;
+  // One transaction: if recording throws, the dedup row goes too, and the redelivered message is recorded then.
+  return transaction(d.orders, () => recordOnce(d, ev, type, eventId));
+}
+
+function recordOnce(d: Omit<SesEventDeps, 'sqs'>, ev: SesEvent, type: string, eventId: string): string {
   const tag = (k: string) => ev.mail?.tags?.[k]?.[0];
   const order = tag('order');
   const kind = tag('kind');
   const ref = tag('ref') ?? '';
-  const eventId = envelope.MessageId ?? messageId;
   const inserted = d.orders
     .prepare(`INSERT OR IGNORE INTO inbound_events (provider, event_id, type, object_id, received_at) VALUES ('ses', ?, ?, ?, ?)`)
     .run(eventId, type, order ?? null, iso(d.clock));
