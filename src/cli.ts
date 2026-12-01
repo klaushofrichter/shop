@@ -19,9 +19,23 @@ import { iso, systemClock } from './clock';
 import { openDatabases } from './db';
 import { queueEmail, type EmailKind } from './email/jobs';
 
-function exportRecording(args: string[]): void {
+/** `--since <ISO date>`, or the beginning of time; a missing or unreadable date ends with the usage. */
+function sinceArg(args: string[]): string {
   const i = args.indexOf('--since');
-  const since = i >= 0 ? new Date(args[i + 1]).toISOString() : '1970-01-01T00:00:00.000Z';
+  if (i < 0) return '1970-01-01T00:00:00.000Z';
+  const t = Date.parse(args[i + 1] ?? '');
+  if (Number.isNaN(t)) usage(`--since needs a date, e.g. 2026-11-30 (got ${args[i + 1] ?? 'nothing'})`);
+  return new Date(t).toISOString();
+}
+
+function usage(problem?: string): never {
+  if (problem) process.stderr.write(problem + '\n');
+  process.stderr.write('commands: export-recording [--since <ISO date>], resend-emails [--since <ISO date>]\n');
+  process.exit(2);
+}
+
+function exportRecording(args: string[]): void {
+  const since = sinceArg(args);
   const config = loadConfig();
   const dbs = openDatabases(config.dataDir, config.mode);
   try {
@@ -44,8 +58,7 @@ function exportRecording(args: string[]): void {
 }
 
 function resendEmails(args: string[]): void {
-  const i = args.indexOf('--since');
-  const since = i >= 0 ? new Date(args[i + 1]).toISOString() : '1970-01-01T00:00:00.000Z';
+  const since = sinceArg(args);
   const config = loadConfig();
   const dbs = openDatabases(config.dataDir, config.mode);
   try {
@@ -76,6 +89,5 @@ switch (command) {
     resendEmails(rest);
     break;
   default:
-    process.stderr.write('commands: export-recording [--since <ISO date>], resend-emails [--since <ISO date>]\n');
-    process.exit(2);
+    usage();
 }

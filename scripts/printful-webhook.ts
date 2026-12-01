@@ -97,12 +97,13 @@ const reason = (j: Json) => {
   return e?.message ?? (typeof j.data === 'string' ? j.data : JSON.stringify(j).slice(0, 300));
 };
 
-export async function main(argv: string[], out: (s: string) => void = console.log, ask?: (q: string) => Promise<string>): Promise<number> {
+export async function main(argv: string[], out: (s: string) => void = console.log, ask: (q: string) => Promise<string> = prompt): Promise<number> {
   const args = parseArgs(argv);
   const MODE = args.mode.toUpperCase();
   const envText = readFileSync(args.envFile, 'utf8');
-  const token = envValue(envText, args.mode === 'test' ? 'PRINTFUL_TOKEN_TEST' : 'PRINTFUL_TOKEN');
-  if (!token) throw new Error(`no ${args.mode === 'test' ? 'PRINTFUL_TOKEN_TEST' : 'PRINTFUL_TOKEN'} in ${args.envFile}`);
+  const tokenKey = args.mode === 'test' ? 'PRINTFUL_TOKEN_TEST' : 'PRINTFUL_TOKEN';
+  const token = envValue(envText, tokenKey);
+  if (!token) throw new Error(`no ${tokenKey} in ${args.envFile}`);
 
   const stores = await call(args, token, 'GET', '/v2/stores');
   if (stores.status !== 200) throw new Error(`GET /v2/stores answered ${stores.status}: ${reason(stores.json)}`);
@@ -122,19 +123,20 @@ export async function main(argv: string[], out: (s: string) => void = console.lo
     return 0;
   }
   if (!args.yes) {
-    const answer = ask ? await ask('Replace the configuration? [y/N] ') : await prompt('Replace the configuration? [y/N] ');
+    const answer = await ask('Replace the configuration? [y/N] ');
     if (!/^y(es)?$/i.test(answer.trim())) {
       out('not replaced');
       return 1;
     }
   }
 
+  const register = (events: string[]) => call(args, token, 'POST', '/v2/webhooks', { default_url: args.url, expires_at: null, events: events.map((type) => ({ type })) });
   let wanted = [...EVENTS, ...EXTRA_EVENTS];
-  let created = await call(args, token, 'POST', '/v2/webhooks', { default_url: args.url, expires_at: null, events: wanted.map((type) => ({ type })) });
+  let created = await register(wanted);
   if (created.status === 400 && EXTRA_EVENTS.some((t) => reason(created.json).includes(t))) {
     out(`Printful refused ${EXTRA_EVENTS.join(' and ')} (${reason(created.json)}); registering the others`);
     wanted = [...EVENTS];
-    created = await call(args, token, 'POST', '/v2/webhooks', { default_url: args.url, expires_at: null, events: wanted.map((type) => ({ type })) });
+    created = await register(wanted);
   }
   if (created.status !== 200) throw new Error(`POST /v2/webhooks answered ${created.status}: ${reason(created.json)}`);
   const n = payload(created.json);

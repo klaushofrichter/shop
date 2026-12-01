@@ -68,6 +68,25 @@ export function signV4(o: {
   return `AWS4-HMAC-SHA256 Credential=${o.accessKeyId}/${scope}, SignedHeaders=${signed}, Signature=${signature}`;
 }
 
+/** A signed POST to an AWS JSON API (SES v2, SQS): host, x-amz-date and the given headers are signed. */
+export function awsPost(
+  fetchFn: typeof fetch,
+  url: URL,
+  path: string,
+  service: string,
+  auth: { region: string; accessKeyId: string; secretAccessKey: string; clock: Clock; timeoutMs?: number },
+  headers: Record<string, string>,
+  body: string,
+): Promise<Response> {
+  const amzDate = iso(auth.clock).replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const signed = { host: url.host, ...headers, 'x-amz-date': amzDate };
+  const authorization = signV4({
+    method: 'POST', path, headers: signed, body, region: auth.region, service,
+    accessKeyId: auth.accessKeyId, secretAccessKey: auth.secretAccessKey, amzDate,
+  });
+  return fetchFn(url, { method: 'POST', headers: { ...signed, authorization }, body, signal: AbortSignal.timeout(auth.timeoutMs ?? 15_000), redirect: 'error' });
+}
+
 export class SesClient {
   private readonly base: string;
   private readonly fetch: typeof fetch;
@@ -93,16 +112,9 @@ export class SesClient {
       ...(m.configurationSet ? { ConfigurationSetName: m.configurationSet } : {}),
       ...(m.tags && Object.keys(m.tags).length ? { EmailTags: Object.entries(m.tags).map(([Name, Value]) => ({ Name, Value: tagValue(Value) })) } : {}),
     });
-    const url = new URL(this.base + path);
-    const amzDate = iso(this.opts.clock).replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-    const headers: Record<string, string> = { host: url.host, 'content-type': 'application/json', 'x-amz-date': amzDate };
-    headers.authorization = signV4({
-      method: 'POST', path, headers: { host: headers.host, 'content-type': headers['content-type'], 'x-amz-date': amzDate }, body,
-      region: this.opts.region, service: 'ses', accessKeyId: this.opts.accessKeyId, secretAccessKey: this.opts.secretAccessKey, amzDate,
-    });
     let res: Response;
     try {
-      res = await this.fetch(url, { method: 'POST', headers, body, signal: AbortSignal.timeout(this.opts.timeoutMs ?? 15_000), redirect: 'error' });
+      res = await awsPost(this.fetch, new URL(this.base + path), path, 'ses', this.opts, { 'content-type': 'application/json' }, body);
     } catch (e) {
       throw new SesError(false, `ses: no answer (${(e as Error).name})`);
     }

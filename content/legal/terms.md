@@ -41,7 +41,7 @@ addresses at this time.
   the total before tax; sales tax, where it applies, is calculated by our payment provider
   for your shipping address and shown before you pay.
 - Payment is taken by Stripe on its own checkout page, by card (including Apple Pay and
-  Google Pay) or Link. We never see or store your card number.
+  Google Pay). We never see or store your card number.
 - Promotional codes are not accepted.
 
 ## 5. Your order
