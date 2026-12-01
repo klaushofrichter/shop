@@ -70,4 +70,22 @@ describe('SES events (ADR-0044)', () => {
     expect(recordSesEvent(deps, 'q4', setup)).toBe('notice');
     expect(recordSesEvent(deps, 'q5', JSON.stringify({ Type: 'SubscriptionConfirmation', MessageId: 'sns-sub' }))).toBe('notice');
   });
+
+  it('an event whose recording fails is recorded when the message comes again (not taken for a duplicate)', async () => {
+    const id = await paidOrder(h);
+    await settle();
+    const bounce = JSON.stringify({
+      Type: 'Notification', MessageId: 'sns-retry',
+      Message: JSON.stringify({ eventType: 'Bounce', bounce: { bounceType: 'Permanent' }, mail: { tags: { order: [id], kind: ['confirmation'] } } }),
+    });
+    let fail = true;
+    const log = (l: Record<string, unknown>) => {
+      if (fail && l.msg === 'customer e-mail bounced') throw new Error('disk full');
+    };
+    expect(() => recordSesEvent({ orders: db(), clock: h.clock, log }, 'q1', bounce)).toThrow('disk full');
+    expect(db().prepare("SELECT bounced_at FROM emails WHERE order_id = ? AND kind = 'confirmation'").get(id)).toEqual({ bounced_at: null });
+    fail = false;
+    expect(recordSesEvent({ orders: db(), clock: h.clock, log }, 'q1', bounce)).toBe('bounce Permanent');
+    expect(db().prepare("SELECT bounce_type FROM emails WHERE order_id = ? AND kind = 'confirmation'").get(id)).toEqual({ bounce_type: 'Permanent' });
+  });
 });
