@@ -13,7 +13,7 @@ import type { Mode, QuoteSettings } from '../config';
 import { setSetting, transaction, type Db } from '../db';
 import { enqueue } from '../jobs';
 import { stripeFeeCents, usd } from '../money';
-import { REASONS, reasonsOf, recordEvent, resolveHolds, setDispute } from '../orders/holds';
+import { REASONS, reasonsOf, resolveHolds, setDispute } from '../orders/holds';
 import { ORDER_ID } from '../orders/ids';
 import { requestFullRefund } from '../orders/refunds';
 import { customerStatus } from '../orders/status';
@@ -222,8 +222,6 @@ ${rows.length ? `<table class="orders"><thead><tr><th scope="col">Order</th><th 
   /** Resolve one open hold of this order; only the first action wins. */
   const resolve = (id: string, holdId: number, resolution: string, by: string) => resolveHolds(d.orders, d.clock, { orderId: id, holdId }, resolution, by) > 0;
   const holdOf = (id: string, holdId: number) => d.orders.prepare('SELECT * FROM holds WHERE id = ? AND order_id = ?').get(holdId, id) as HoldRow | undefined;
-  const note = (id: string, to: string, by: string, what: string) =>
-    recordEvent(d.orders, d.clock, { orderId: id, part: 'hold', to, cause: 'admin', causeRef: by, note: what });
   const submit = (id: string) => enqueue(d.orders, d.clock, 'order.submit', id, { orderId: id });
 
   const holdAction = (name: string, allowed: (h: HoldRow, o: Record<string, any>) => boolean, apply: (id: string, h: HoldRow, by: string) => void) =>

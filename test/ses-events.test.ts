@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { recordSesEvent } from '../src/email/events';
+import { queueEmail } from '../src/email/jobs';
 import { paidOrder, startHarness, type Harness } from './helpers/harness';
 
 // ADR-0044: SES events (bounce, complaint) through SNS into SQS, recorded per e-mail.
@@ -43,9 +44,7 @@ describe('SES events (ADR-0044)', () => {
 
     // A later e-mail to the same order is not sent.
     const before = h.ses.sent.length;
-    db().prepare("INSERT INTO jobs (kind, key, payload_json, state, run_after, created_at, updated_at) VALUES ('email.send', ?, ?, 'queued', ?, ?, ?)")
-      .run(`${id}/link/x1`, JSON.stringify({ orderId: id, kind: 'link', ref: 'x1' }), new Date(h.clock.now()).toISOString(), new Date(h.clock.now()).toISOString(), new Date(h.clock.now()).toISOString());
-    db().prepare("INSERT OR IGNORE INTO emails (order_id, kind, ref) VALUES (?, 'link', 'x1')").run(id);
+    queueEmail(db(), h.clock, id, 'link', 'x1');
     await settle();
     expect(h.ses.sent.length).toBe(before);
     expect(db().prepare("SELECT last_error FROM emails WHERE order_id = ? AND kind = 'link'").get(id)).toEqual({ last_error: expect.stringContaining('bounced or was marked as spam') });
@@ -69,6 +68,13 @@ describe('SES events (ADR-0044)', () => {
     const setup = JSON.stringify({ Type: 'Notification', MessageId: 'sns-setup', Message: 'Successfully validated SNS topic for Amazon SES event publishing.' });
     expect(recordSesEvent(deps, 'q4', setup)).toBe('notice');
     expect(recordSesEvent(deps, 'q5', JSON.stringify({ Type: 'SubscriptionConfirmation', MessageId: 'sns-sub' }))).toBe('notice');
+  });
+
+  it('a complaint about one of Klaus\'s alerts is a warning, not another alert', () => {
+    const lines: Array<Record<string, unknown>> = [];
+    const body = JSON.stringify({ Type: 'Notification', MessageId: 'sns-alert', Message: JSON.stringify({ eventType: 'Complaint', mail: { tags: { kind: ['alert'] } } }) });
+    expect(recordSesEvent({ orders: db(), clock: h.clock, log: (l) => lines.push(l) }, 'q1', body)).toBe('complaint');
+    expect(lines).toEqual([{ level: 'warn', msg: 'alert e-mail marked as spam' }]);
   });
 
   it('an event whose recording fails is recorded when the message comes again (not taken for a duplicate)', async () => {

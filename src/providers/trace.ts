@@ -13,13 +13,17 @@ import { iso, type Clock } from '../clock';
 
 export function tracingFetch(base: typeof fetch, dataDir: string, clock: Clock, untilMs: number): typeof fetch {
   const dir = path.join(dataDir, 'trace');
+  let made = false;
   return async (input, init) => {
     const res = await base(input, init);
     if (clock.now() >= untilMs) return res;
     try {
       const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
-      const body = await res.clone().text();
-      mkdirSync(dir, { recursive: true });
+      // API answers are JSON; a mockup image is recorded by its size only.
+      const json = (res.headers.get('content-type') ?? '').includes('json');
+      const body = json ? await res.clone().text() : `[${res.headers.get('content-type') ?? 'no type'}, ${res.headers.get('content-length') ?? '?'} bytes]`;
+      if (!made) mkdirSync(dir, { recursive: true });
+      made = true;
       const at = iso(clock);
       appendFileSync(
         path.join(dir, `printful-${at.slice(0, 10)}.jsonl`),
