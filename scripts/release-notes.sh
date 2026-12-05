@@ -10,8 +10,9 @@
 # doesn't exist yet (the release workflow makes the tag with the release). Each commit is its
 # subject in bold, with the message body indented below it. Left out: merge commits (the
 # main -> production release merges), the bot's housekeeping commits marked [skip ci] (e.g.
-# "Clear the changelog after ..."), and trailer lines (Co-Authored-By, Claude-Session,
-# Signed-off-by). Ends with a compare link. Needs the full history: actions/checkout with
+# "Clear the changelog after ..."), trailer lines (Co-Authored-By, Claude-Session,
+# Signed-off-by) and the "---------" line GitHub puts between squashed commits (from the cams
+# session). Ends with a compare link. Needs the full history: actions/checkout with
 # fetch-depth: 0.
 set -euo pipefail
 PREV=${1:-}
@@ -31,6 +32,7 @@ while read -r sha; do
   else
     body=$(git log -1 --format=%b "$sha" \
       | grep -viE '^(Co-Authored-By|Claude-Session|Signed-off-by):' \
+      | grep -vE '^-{5,}$' \
       | cat -s \
       | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' || true)
   fi
