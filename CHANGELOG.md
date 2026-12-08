@@ -6,5 +6,3 @@ deploy workflow then empties that section on `main`.
 
 ## [Unreleased]
 
-- Release notes now start with every commit since the previous release, each with its message body (`scripts/release-notes.sh`).
-
