@@ -59,7 +59,7 @@ and Stripe test mode ([14 §7](14-mock-services.md#7-verification-against-the-re
 
 - [ ] §3 passed; results in the release notes.
 - [ ] Prices set; margins checked in the admin; the fail-safe thresholds set in kube-setup (deliberately different from the proposals published in ADR-0020).
-- [ ] Stripe Tax registration in the home state; resale certificate at Printful.
+- [ ] Texas sales and use tax permit: received 2026-12-08, first business date 2027-01-01 (the number stays out of this repository). Stripe Tax live registration for Texas starting that date; resale certificate (Texas Form 01-339) in the live Printful store; go-live not before that date.
 - [ ] **Terms of sale confirmed by Klaus**: the draft in `content/legal/terms.md` (Claude, 2026-11-25) reviewed, the open choices settled (seller address shown or not, the address-error rule, the date), served at `/terms`, which the live Stripe Dashboard's terms URL points to.
 - [ ] The other legal pages (shipping and returns, privacy, contact; 10 §6), the contact page served at `/support` and the privacy policy at `/privacy`, which the Stripe Dashboard's customer support and privacy policy URLs point to (Klaus, 2026-11-26; the privacy policy covers what Stripe requires: information collected, its use, to whom and how it is disclosed, security practices); SES production access, SPF and DKIM; bounce and complaint notices forwarded to the shop's mailbox.
 - [ ] Printful live store billing: card on file, a modest wallet auto-recharge.
