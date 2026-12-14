@@ -31,6 +31,8 @@ Current state of the shop work, for whichever session picks it up next. Keep it 
 
 ## Waiting for Klaus
 
+- Texas permit received 2026-12-08, first business date 2027-01-01: Stripe Tax live registration from that date, the resale certificate at Printful (live store), go-live on or after it (12 §4).
+
 
 ## Settled on 2026-11-25
 
